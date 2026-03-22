@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: "Plus Jakarta Sans", sans-serif;
+  
+  --color-primary: #2945FF;
+  --color-primary-foreground: #ffffff;
+  
+  --color-background: #F4F6F9;
+  --color-foreground: #1A1D29;
+  
+  --color-card: #ffffff;
+  --color-card-foreground: #1A1D29;
+  
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1A1D29;
+  
+  --color-secondary: #E5E9FF;
+  --color-secondary-foreground: #2945FF;
+  
+  --color-muted: #F4F6F9;
+  --color-muted-foreground: #8A94A6;
+  
+  --color-accent: #E5E9FF;
+  --color-accent-foreground: #2945FF;
+  
+  --color-destructive: #FF4A4A;
+  --color-destructive-foreground: #ffffff;
+  
+  --color-border: #E2E8F0;
+  --color-input: #F4F6F9;
+  --color-ring: #2945FF;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-headline;
+  }
+}
+
+.glass {
+  @apply bg-card/90 backdrop-blur-xl border border-white/40 shadow-[0_10px_40px_rgba(41,69,255,0.05)];
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

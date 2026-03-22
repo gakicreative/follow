@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email.lower() == "yuri.minecraft.play@gmail.com" && request.auth.token.email_verified == true) ||
+          (request.auth.token.email == "Yuri.minecraft.play@gmail.com" && request.auth.token.email_verified == true));
+    }
+    
+    function isLeader() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'leader' || isAdmin());
+    }
+
+    function hasOnlyAllowedFields(allowedFields) {
+      return request.resource.data.keys().hasOnly(allowedFields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+    
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'phone', 'birthdate', 'role', 'createdAt']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
+             data.email is string && isValidEmail(data.email) &&
+             isValidOptionalString('displayName', 1, 100) &&
+             isValidOptionalString('photoURL', 1, 2000) &&
+             isValidOptionalString('phone', 1, 20) &&
+             isValidOptionalString('birthdate', 1, 20) &&
+             data.role in ['admin', 'leader', 'member'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMinistry(data) {
+      return hasOnlyAllowedFields(['name', 'description', 'leaderId', 'members', 'createdAt']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             isValidOptionalString('description', 0, 1000) &&
+             data.leaderId is string && data.leaderId.size() > 0 && data.leaderId.size() < 100 &&
+             (!('members' in data) || (data.members is list && data.members.size() <= 1000)) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidPost(data) {
+      return hasOnlyAllowedFields(['authorId', 'authorName', 'authorPhoto', 'content', 'imageUrl', 'likesCount', 'createdAt']) &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() < 100 &&
+             data.authorName is string && data.authorName.size() > 0 && data.authorName.size() < 100 &&
+             isValidOptionalString('authorPhoto', 1, 2000) &&
+             data.content is string && data.content.size() > 0 && data.content.size() < 2000 &&
+             isValidOptionalString('imageUrl', 1, 2000) &&
+             data.likesCount is number && data.likesCount >= 0 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return hasOnlyAllowedFields(['title', 'description', 'date', 'type', 'ministryId', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             isValidOptionalString('description', 0, 1000) &&
+             data.date is timestamp &&
+             data.type in ['service', 'cell', 'rehearsal', 'other'] &&
+             isValidOptionalString('ministryId', 1, 100) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return hasOnlyAllowedFields(['title', 'description', 'status', 'priority', 'assigneeId', 'creatorId', 'ministryId', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             isValidOptionalString('description', 0, 1000) &&
+             data.status in ['todo', 'in-progress', 'done'] &&
+             data.priority in ['low', 'medium', 'high'] &&
+             isValidOptionalString('assigneeId', 1, 100) &&
+             data.creatorId is string && data.creatorId.size() > 0 && data.creatorId.size() < 100 &&
+             data.ministryId is string && data.ministryId.size() > 0 && data.ministryId.size() < 100 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidServiceReport(data) {
+      return hasOnlyAllowedFields(['name', 'date', 'attendanceInPerson', 'attendanceOnline', 'createdBy', 'createdAt']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.date is timestamp &&
+             data.attendanceInPerson is number && data.attendanceInPerson >= 0 &&
+             data.attendanceOnline is number && data.attendanceOnline >= 0 &&
+             data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() < 100 &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    request.resource.data.uid == userId &&
+                    ((isOwner(userId) && request.resource.data.role == 'member') || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    request.resource.data.uid == userId &&
+                    request.resource.data.createdAt == resource.data.createdAt &&
+                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /ministries/{ministryId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidMinistry(request.resource.data);
+      allow update: if (isAdmin() || (isLeader() && resource.data.leaderId == request.auth.uid)) && 
+                    isValidMinistry(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /posts/{postId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidPost(request.resource.data) && 
+                    request.resource.data.authorId == request.auth.uid &&
+                    request.resource.data.likesCount == 0;
+      allow update: if isAuthenticated() && isValidPost(request.resource.data) && 
+                    request.resource.data.createdAt == resource.data.createdAt &&
+                    (
+                      // Author can update content
+                      (request.auth.uid == resource.data.authorId && 
+                       request.resource.data.authorId == resource.data.authorId &&
+                       request.resource.data.likesCount == resource.data.likesCount) ||
+                      // Anyone can like (increment by 1)
+                      (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount']) &&
+                       (request.resource.data.likesCount == resource.data.likesCount + 1 || 
+                        request.resource.data.likesCount == resource.data.likesCount - 1)) ||
+                      // Admin can edit anything
+                      isAdmin()
+                    );
+      allow delete: if isAuthenticated() && (request.auth.uid == resource.data.authorId || isAdmin());
+    }
+
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+      allow create: if isLeader() && isValidEvent(request.resource.data);
+      allow update: if isLeader() && isValidEvent(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isLeader();
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidTask(request.resource.data) &&
+                    request.resource.data.creatorId == request.auth.uid;
+      allow update: if isAuthenticated() && isValidTask(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt &&
+                    (request.auth.uid == resource.data.creatorId || 
+                     request.auth.uid == resource.data.assigneeId || 
+                     isAdmin());
+      allow delete: if isAuthenticated() && (request.auth.uid == resource.data.creatorId || isAdmin());
+    }
+
+    match /service_reports/{reportId} {
+      allow read: if isAuthenticated();
+      allow create: if isLeader() && isValidServiceReport(request.resource.data) &&
+                    request.resource.data.createdBy == request.auth.uid;
+      allow update: if isLeader() && isValidServiceReport(request.resource.data) &&
+                    request.resource.data.createdAt == resource.data.createdAt &&
+                    (request.auth.uid == resource.data.createdBy || isAdmin());
+      allow delete: if isAdmin() || (isLeader() && request.auth.uid == resource.data.createdBy);
+    }
+  }
+}
